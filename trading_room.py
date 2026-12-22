@@ -864,7 +864,7 @@ def demo_data():
 
 HTML = r"""<!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ห้องเทรดพิกเซล</title>
+<title>ห้องเทรดของจักรกฤษณ์</title>
 <meta name="theme-color" content="#1b1a2e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ห้องเทรด">
 <meta name="claude:search" content="ห้องเทรดหุ้นไทยแบบเกมพิกเซลมุมบน มีเอเจนต์แปดตัวเดินในห้อง กดที่จอเพื่อดูงานของแต่ละตัว แล้วเปิดกราฟแท่งเทียน ข่าว และบทวิเคราะห์ของหุ้น Pixel trading room, stock screener dashboard.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap">
@@ -911,7 +911,7 @@ dialog{width:min(760px,94vw);max-height:88vh;padding:0;background:#cfc6ab;border
 small{color:var(--mut)}@media(max-width:760px){.team{grid-template-columns:repeat(4,1fr)}.team button{padding:6px 2px}.say{grid-template-columns:72px 1fr}main{padding:10px 10px 76px}.box{padding:12px 10px}#tools,#ind{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}#tools>*,#ind>*,#ic>*{flex:none}#tools button,#ind>button,#ind select{min-height:40px;padding:6px 12px}.chip{min-height:40px;white-space:nowrap}.chip input,input,select{font-size:16px}.chip button{min-width:32px}#fr button{padding:7px 11px}
 #nav{display:grid}td:first-child,th:first-child{position:sticky;left:0;background:var(--pan)}#ro{font-size:13px;gap:0 10px}.full #tools,.full #ind{flex:none}#bub{font-size:12px;max-width:150px;padding:3px 6px}}
 </style></head><body><main>
-<header><h1>ห้องเทรดพิกเซล</h1><span id="stat">กำลังเปิดห้อง</span></header><div id="warn"></div>
+<header><h1>ห้องเทรดของจักรกฤษณ์</h1><span id="stat">กำลังเปิดห้อง</span></header><div id="warn"></div>
 <div class="room"><canvas id="room" width="480" height="336" role="img" aria-label="ห้องเทรดมุมบนที่มีเอเจนต์แปดตัว กดที่ตัวหรือจอเพื่อดูงาน"></canvas><div id="bub" hidden></div></div>
 <div class="team" id="team"></div>
 <dialog id="scr" aria-labelledby="sn"><div class="bar"><span id="sn"></span><button id="sx">ปิด</button></div><div class="crt"><div id="log"></div><div id="picks"></div></div><div class="ft"><button id="sall">เปิดรายการทั้งหมด</button></div></dialog>

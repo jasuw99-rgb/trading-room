@@ -156,7 +156,7 @@ def summary(memo, watch):
     ix, L = t.STATE["index"], list(S.values())
     c = ix["c"]
     a50 = round(sum(x["a50"] for x in L) / len(L) * 100)
-    out = [b(f"สรุปห้องเทรด {t.STATE['updated']}"), "",
+    out = [b(f"สรุปห้องเทรดของจักรกฤษณ์ {t.STATE['updated']}"), "",
            f"{html.escape(ix['name'])} {n(c[-1])} ({sg((c[-1] / c[-2] - 1) * 100)})",
            f"ขึ้น {sum(x['chg'] > 0 for x in L)} ลง {sum(x['chg'] < 0 for x in L)} เหนือเส้น 50 วัน {a50}%"]
     if watch:
@@ -230,7 +230,7 @@ def morning(memo, watch, alerts):
     S = {x["sym"]: x for x in t.STATE["stocks"]}
     word, a50 = market_state()
     last = max(x["date"] for x in S.values())
-    out = [b("ห้องเทรด: ก่อนตลาดเปิด"), f"ราคาหุ้นไทยล่าสุดวันที่ {last}", "", f"สภาพตลาด: {b(word)} · เหนือเส้น 50 วัน {a50:.0f}%"]
+    out = [b("ห้องเทรดของจักรกฤษณ์: ก่อนตลาดเปิด"), f"ราคาหุ้นไทยล่าสุดวันที่ {last}", "", f"สภาพตลาด: {b(word)} · เหนือเส้น 50 วัน {a50:.0f}%"]
     w = world()
     if w:
         out += ["", b("ตลาดโลกล่าสุด")] + w
@@ -354,7 +354,7 @@ def main():
     kind = {"morning": "เช้า", "evening": "เย็น", "weekly": "แผนสัปดาห์"}.get(env("KIND"), "") if env("EVENT") == "workflow_dispatch" else ""
     news = changes(memo, alerts, today)
     if news and not first:
-        push([b("ห้องเทรดแจ้งเตือน"), ""] + news + foot())
+        push([b("ห้องเทรดของจักรกฤษณ์ แจ้งเตือน"), ""] + news + foot())
 
     def send(name, subject, lines):
         ok = [push(lines), mail(subject, lines)]
@@ -364,12 +364,12 @@ def main():
     wd = now.weekday()
     # แต่ละแบบส่งวันละครั้ง ถ้ารอบแรกมาช้า รอบถัดไปจะส่งแทน
     if kind == "เช้า" or (not kind and wd < 5 and 7 <= now.hour < 12 and memo.get("morningDay") != today):
-        send("เช้า", f"ห้องเทรด ก่อนตลาดเปิด {day}", morning(memo, watch, alerts))
+        send("เช้า", f"ห้องเทรดของจักรกฤษณ์ ก่อนตลาดเปิด {day}", morning(memo, watch, alerts))
         if not kind:
             memo["morningDay"] = today
     evening = traded and now.hour >= 17 and memo.get("summaryDay") != today
     if kind == "เย็น" or (not kind and evening):
-        send("เย็น", f"สรุปห้องเทรด {day}", summary(memo, watch))
+        send("เย็น", f"สรุปห้องเทรดของจักรกฤษณ์ {day}", summary(memo, watch))
         if evening:
             memo["summaryDay"] = today
             memo["dayGrade"] = {x["sym"]: x["grade"] for x in t.STATE["stocks"]}
