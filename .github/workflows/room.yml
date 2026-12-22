@@ -1,0 +1,62 @@
+name: trading-room
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Which message to send now
+        type: choice
+        default: evening
+        options: [evening, morning, weekly]
+  schedule: # UTC, Bangkok = UTC+7
+    - cron: "33,53 1 * * 1-5" # 08:33 morning
+    - cron: "7,22,37,52 3-9 * * 1-5" # 10:07-16:52 every 15 min
+    - cron: "11,41 10-11 * * 1-5" # 17:11 evening
+    - cron: "13,43 11 * * 0" # Sunday 18:13 weekly plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: room
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -q yfinance
+      - uses: actions/cache@v6
+        with:
+          path: state
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: state-
+      - run: python cloud.py
+        env:
+          EVENT: ${{ github.event_name }}
+          KIND: ${{ inputs.kind }}
+          MY_LIST: ${{ secrets.MY_LIST }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  publish:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - id: go
+        uses: actions/deploy-pages@v5
