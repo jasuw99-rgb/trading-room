@@ -7,7 +7,7 @@ on:
         description: Which message to send now
         type: choice
         default: evening
-        options: [evening, morning, weekly]
+        options: [evening, morning, weekly, none]
   schedule: # UTC, Bangkok = UTC+7
     - cron: "33,53 1 * * 1-5" # 08:33 morning
     - cron: "7,22,37,52 3-9 * * 1-5" # 10:07-16:52 every 15 min
