@@ -121,6 +121,8 @@ def intraday_all(syms):
                 if s + ".BK" not in have:
                     continue
                 x = df[s + ".BK"].dropna(subset=["Open", "High", "Low", "Close"])
+                if s in t.RELISTED:
+                    x = x[[i.date() >= t.RELISTED[s] for i in x.index]]
                 if len(x):
                     out.setdefault(s, {})[fr] = t.frame_out(
                         [[i, float(o), float(h), float(l), float(c), 0.0 if math.isnan(v) else float(v)]

@@ -29,6 +29,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CUSTOM = os.path.join(HERE, "my_stocks.json")
 INDEX = "^SET.BK"
 INDEX2 = "TDEX.BK"   # กองทุนที่วิ่งตาม SET50 ใช้แทนเมื่อ Yahoo ไม่ส่งดัชนี SET
+# หุ้นที่เกิดใหม่จากการควบบริษัท: ข้อมูลก่อนวันนี้ใน Yahoo เป็นของบริษัทเดิม จึงตัดทิ้ง
+RELISTED = {"BANPU": dt.date(2026, 8, 4)}
 FUND_CACHE = os.path.join(HERE, "fundamentals_cache2.json")
 
 # แก้รายชื่อหุ้นได้ที่นี่: "ชื่อย่อ": [หมวด, ...]
@@ -303,6 +305,9 @@ def turnaround(bars, wk, ob, f, cats, ew):
 
 
 def analyse(sym, cats, bars, divs, f):
+    fresh = sym in RELISTED and (bars[-1][0] - RELISTED[sym]).days < 400
+    if fresh:
+        f = {}   # งบใน Yahoo อาจเป็นของบริษัทก่อนควบ
     c, v = [x[4] for x in bars], [x[5] for x in bars]
     p, a = c[-1], atr(bars)
     s50, s200 = sma(c, 50)[-1], sma(c, 200)[-1]
@@ -330,6 +335,8 @@ def analyse(sym, cats, bars, divs, f):
     if dz and p <= dz[1]: sig.append("อยู่ในโซนแรงซื้อ")
     if sz and p >= sz[0]: sig.append("ชนโซนแรงขาย")
     if obv_up and p < c[-21]: sig.append("OBV ขึ้นสวนราคา")
+
+    if fresh: sig.append(f"บริษัทใหม่หลังควบรวม ข้อมูลมีแค่ {len(bars)} วัน")
 
     # 3 เก็งกำไร
     sp = (20 * (s50 is not None and p > s50) + 15 * (s200 is not None and s50 > s200)
@@ -552,6 +559,44 @@ def average_index():
     return out
 
 
+def holes(bars):
+    """วันแรกที่ข้อมูลรายวันขาดเกิน 12 วัน ในราว 1 ปีล่าสุด"""
+    b = bars[-250:]
+    return next((b[i - 1][0] for i in range(1, len(b)) if (b[i][0] - b[i - 1][0]).days > 12), None)
+
+
+def repair(sym, bars):
+    """เติมวันที่ขาดด้วยกราฟรายชั่วโมง ถ้าเติมไม่ครบคืน None เพื่อไม่ให้คิดคะแนนจากข้อมูลผิด"""
+    if not holes(bars):
+        return bars
+    try:
+        import yfinance as yf
+        df = yf.Ticker(sym + ".BK").history(period="6mo", interval="60m", auto_adjust=False).dropna(subset=["Open", "High", "Low", "Close"])
+        if df.index.tz is not None:
+            df = df.tz_convert("Asia/Bangkok")
+        have, day = {b[0] for b in bars}, {}
+        for i, o, h, l, c, v in zip(df.index, df["Open"], df["High"], df["Low"], df["Close"], df["Volume"]):
+            d, v = i.date(), 0.0 if math.isnan(v) else float(v)
+            if d in have:
+                continue
+            x = day.setdefault(d, [d, float(o), float(h), float(l), float(c), 0.0])
+            x[2], x[3], x[4], x[5] = max(x[2], float(h)), min(x[3], float(l)), float(c), x[5] + v
+        bars = sorted(bars + list(day.values()), key=lambda b: b[0])
+    except Exception as e:
+        print("เติมข้อมูลไม่ได้", sym, e)
+    return None if holes(bars) else bars
+
+
+def clean(sym, bars, divs):
+    start = RELISTED.get(sym)
+    if start:
+        bars, divs = [b for b in bars if b[0] >= start and b[5] > 0], [d for d in divs if d[0] >= start]
+    bars = repair(sym, bars)
+    if start and bars:   # กราฟรายชั่วโมงที่เอามาเติมอาจมีวันก่อนควบติดมา
+        bars = [b for b in bars if b[0] >= start]
+    return (bars, divs) if bars and len(bars) >= 60 else None
+
+
 def refresh():
     tick = {s + ".BK": s for s in list(STOCKS)}
     today = dt.date.today()
@@ -566,6 +611,12 @@ def refresh():
                 got[t] = ([b for b in old[0] if b[0] < first] + bars, [d for d in old[1] if d[0] < first] + divs)
     else:
         got = download(list(tick) + [INDEX, INDEX2])
+        lost = [t for t in tick if t not in got]
+        if got and lost:
+            try:
+                got.update(download(lost))
+            except Exception as e:
+                print("ลองโหลดตัวที่ขาดซ้ำไม่ได้:", e)
         if len(got) > len(tick) / 2:
             FULL["day"] = today
     ix, ix2 = got.pop(INDEX, None), got.pop(INDEX2, None)
@@ -577,7 +628,11 @@ def refresh():
         raise RuntimeError("Yahoo ไม่ส่งข้อมูลกลับมา")
     with LOCK:
         for t, v in got.items():
-            RAW[tick[t]] = v
+            v = clean(tick[t], *v)
+            if v:
+                RAW[tick[t]] = v
+            else:
+                RAW.pop(tick[t], None)
         if ix:
             RAW[INDEX] = ix
         rescore([s for t, s in tick.items() if s not in RAW])
@@ -1154,7 +1209,7 @@ if(D.stocks.length){if(++talkT>260){talkT=0;talk=(talk+1)%A.length}const p=P[tal
 if(!still)requestAnimationFrame(loop);else setTimeout(loop,1000)}
 R.onclick=e=>{const r=R.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*480,y=(e.clientY-r.top)/r.height*336;const b=P.map(p=>[Math.min(Math.hypot(p.x-x,p.y-12-y),Math.hypot(p.hx-x,p.hy-32-y)),p.i]).sort((a,b)=>a[0]-b[0])[0];if(b[0]<32)screen(b[1])};
 function got(d){D=d;$('stat').textContent=d.updated?`โหลดล่าสุด ${d.updated} · ${d.stocks.length} ตัว${d.demo?'':' · ราคาช้าราว 15 นาที'}`:d.message;
-$('warn').textContent=d.demo?'ตัวอย่าง: ชื่อหุ้นและราคาทั้งหมดเป็นข้อมูลสมมติ':[d.message&&d.updated?d.message:'',d.status=='error'?'ยังโหลดข้อมูลไม่ได้ จะลองใหม่ทุก 1 นาที: '+d.message:'',d.missing&&d.missing.length?'ไม่มีข้อมูลของ '+d.missing.join(', '):'',d.newsErr||'',!d.demo&&d.stocks.length?(d.fund.done<d.fund.all||!d.fund.all?`กำลังโหลดงบการเงิน ${d.fund.done}/${d.fund.all||'…'} คะแนนเติบโตจะทยอยขึ้น`:d.fund.ok<d.fund.all?`ไม่ได้งบการเงินของ ${d.fund.all-d.fund.ok} ตัว ตัวที่ขาดใช้ราคาเทียบ SET แทน และมีป้าย (จากราคา)`:''):''].filter(Boolean).join(' · ');
+$('warn').textContent=d.demo?'ตัวอย่าง: ชื่อหุ้นและราคาทั้งหมดเป็นข้อมูลสมมติ':[d.message&&d.updated?d.message:'',d.status=='error'?'ยังโหลดข้อมูลไม่ได้ จะลองใหม่ทุก 1 นาที: '+d.message:'',d.missing&&d.missing.length?'ข้อมูลไม่ครบ ไม่นำมาคิด: '+d.missing.join(', '):'',d.newsErr||'',!d.demo&&d.stocks.length?(d.fund.done<d.fund.all||!d.fund.all?`กำลังโหลดงบการเงิน ${d.fund.done}/${d.fund.all||'…'} คะแนนเติบโตจะทยอยขึ้น`:d.fund.ok<d.fund.all?`ไม่ได้งบการเงินของ ${d.fund.all-d.fund.ok} ตัว ตัวที่ขาดใช้ราคาเทียบ SET แทน และมีป้าย (จากราคา)`:''):''].filter(Boolean).join(' · ');
 $('ad').hidden=!!d.demo||CLOUD;market();checkAlerts();journal();opts($('fc'),'ทุกหมวดธุรกิจ','cats');opts($('ft'),'ทุกประเภท','types');list();if(!sel&&d.stocks.length){sel=d.stocks.slice().sort(by('total'))[0].sym;list();detail(true)}else if(sel)detail();const q=D.stocks.find(x=>x.sym==sel);if(q)stockNews(q)}
 async function poll(){try{const d=await(await fetch(CLOUD?'data.json?'+Date.now():'/api/data')).json();if(d.rev!==D.rev||d.fund.done!==D.fund?.done||d.updated!==D.updated||!d.stocks.length||d.message!==D.message||d.newsAt!==D.newsAt||d.newsErr!==D.newsErr)got(d)}catch(e){$('warn').textContent=CLOUD?'โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดใหม่':'ติดต่อโปรแกรมไม่ได้ ตรวจว่าหน้าต่าง trading_room.py ยังเปิดอยู่'}setTimeout(poll,CLOUD?180000:!D.stocks.length?3000:D.fund&&D.fund.done<D.fund.all?8000:60000)}
 const PRE=/*DATA*/null;PRE?got(PRE):(list(),poll());loop();
