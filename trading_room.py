@@ -28,6 +28,7 @@ REFRESH_MIN = 15
 HERE = os.path.dirname(os.path.abspath(__file__))
 CUSTOM = os.path.join(HERE, "my_stocks.json")
 INDEX = "^SET.BK"
+INDEX2 = "TDEX.BK"   # กองทุนที่วิ่งตาม SET50 ใช้แทนเมื่อ Yahoo ไม่ส่งดัชนี SET
 FUND_CACHE = os.path.join(HERE, "fundamentals_cache2.json")
 
 # แก้รายชื่อหุ้นได้ที่นี่: "ชื่อย่อ": [หมวด, ...]
@@ -556,16 +557,22 @@ def refresh():
     today = dt.date.today()
     if FULL["day"] == today:
         got = {}
-        for t, (bars, divs) in download(list(tick) + [INDEX], "1mo").items():
-            old = RAW.get(tick.get(t, t))
+        for t, (bars, divs) in download(list(tick) + [INDEX, INDEX2], "1mo").items():
+            old = RAW.get(INDEX if t in (INDEX, INDEX2) else tick.get(t))
+            if t in (INDEX, INDEX2) and (t == INDEX) != (STATE.get("indexName") == "SET Index"):
+                continue
             if old:
                 first = bars[0][0]
                 got[t] = ([b for b in old[0] if b[0] < first] + bars, [d for d in old[1] if d[0] < first] + divs)
     else:
-        got = download(list(tick) + [INDEX])
+        got = download(list(tick) + [INDEX, INDEX2])
         if len(got) > len(tick) / 2:
             FULL["day"] = today
-    ix = got.pop(INDEX, None)
+    ix, ix2 = got.pop(INDEX, None), got.pop(INDEX2, None)
+    if not ix or len(ix[0]) < 253:
+        ix, STATE["indexName"] = ix2, "TDEX (ตาม SET50)"
+    else:
+        STATE["indexName"] = "SET Index"
     if not got:
         raise RuntimeError("Yahoo ไม่ส่งข้อมูลกลับมา")
     with LOCK:
@@ -589,7 +596,7 @@ def rescore(missing=None, only=None):
             if s in RAW and s in SCORED:
                 res.append(SCORED[s])
         ix = RAW.get(INDEX)
-        index = {"name": "SET Index", "t": [b[0].isoformat() for b in ix[0]], "c": [rnd(b[4]) for b in ix[0]]} if ix else average_index()
+        index = {"name": STATE.get("indexName", "SET Index"), "t": [b[0].isoformat() for b in ix[0]], "c": [rnd(b[4]) for b in ix[0]]} if ix else average_index()
         rank(res, index)
         STATE.update(status="ok", message="", stocks=res, index=index, rev=STATE["rev"] + 1)
         if missing is not None:
